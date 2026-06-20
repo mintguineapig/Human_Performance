@@ -1,0 +1,18 @@
+# ---- 대용량/비공유 (뷰어엔 불필요, README에 재현법 안내) ----
+DADA2000_raw/
+DADA2000_extracted/
+AI_heatmaps/
+AI_heatmaps_egocar950/
+AI_heatmaps_unisal/
+AI_heatmaps_tased/
+salm2_env/
+# 모델 클론(서드파티, 각자 clone)
+SaliencyMamba/
+UNISAL/
+TASED/
+# 기타
+__pycache__/
+*.pyc
+*.log
+수행 명세서.pdf
+.vscode/

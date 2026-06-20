@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>DADA-2000 사람 vs SalM² Attention 뷰어 (950 ego-car)</title>
+<style>
+  body{font-family:system-ui,Segoe UI,Apple SD Gothic Neo,sans-serif;margin:0;background:#111;color:#eee}
+  header{position:sticky;top:0;background:#1b1b1b;padding:10px 16px;border-bottom:1px solid #333;z-index:10}
+  h1{font-size:17px;margin:0 0 8px}
+  .ctrl{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+  .ctrl button{background:#2a2a2a;color:#ddd;border:1px solid #444;border-radius:6px;padding:4px 10px;cursor:pointer;font-size:13px}
+  .ctrl button.active{background:#3a6ea5;border-color:#3a6ea5;color:#fff}
+  #search{background:#222;border:1px solid #444;color:#eee;border-radius:6px;padding:5px 8px;font-size:13px}
+  #stat{color:#999;font-size:12px;margin-left:auto}
+  #speed{vertical-align:middle}
+  .legend{padding:4px 16px;color:#999;font-size:12px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(640px,1fr));gap:14px;padding:14px}
+  .card{background:#1b1b1b;border:1px solid #2c2c2c;border-radius:8px;overflow:hidden}
+  .vp{position:relative;overflow:hidden;background:#000;width:100%}
+  .vp img{display:block;width:100%;height:auto;will-change:margin-top}
+  .meta{padding:7px 10px;font-size:13px}
+  .meta .id{font-weight:600;color:#7fb2e6}
+  .meta .situ{color:#bbb;font-size:12px}
+  .meta .nf{color:#888;font-size:11px}
+</style>
+</head>
+<body>
+<header>
+  <h1>DADA-2000 · 사람 vs SalM² Attention — 950 ego-car 클립</h1>
+  <div class="ctrl" id="cats"></div>
+  <div class="ctrl" style="margin-top:6px">
+    <input id="search" placeholder="검색: 11_034">
+    <button id="play">⏸ 일시정지</button>
+    <label style="font-size:13px;color:#ccc">속도
+      <input type="range" id="speed" min="40" max="700" value="250" step="10">
+      <span id="spv">250ms/frame</span>
+    </label>
+    <span id="stat"></span>
+  </div>
+</header>
+<div class="legend">각 칸 3단: <b>원본</b> | <b>사람 시선(human gaze)</b> | <b>SalM²(AI)</b> · 빨강=주목 多. 슬라이더로 재생속도 조절(오른쪽=느림). 자동 새로고침 없음.</div>
+<div class="grid" id="grid"></div>
+<script>
+let FW=1148, FH=158, clips=[], curCat='all', q='';
+let interval=250, playing=true, timer=null;
+const active=new Map();   // card element -> {img,nf,i,frameHd}
+const grid=document.getElementById('grid'), stat=document.getElementById('stat');
+
+const io=new IntersectionObserver(es=>{
+  es.forEach(e=>{
+    const c=e.target;
+    if(e.isIntersecting){
+      const img=c.querySelector('img');
+      if(!img.src && img.dataset.src){ img.src=img.dataset.src; }
+      img.onload=()=>{ const fhd=img.clientWidth*FH/FW; active.set(c,{img,nf:+c.dataset.nf,i:0,fhd}); };
+      if(img.complete && img.naturalWidth){ const fhd=img.clientWidth*FH/FW; active.set(c,{img,nf:+c.dataset.nf,i:0,fhd}); }
+    } else { active.delete(c); }
+  });
+},{rootMargin:'300px'});
+
+function tick(){
+  if(!playing) return;
+  active.forEach(s=>{
+    if(!s.nf) return;
+    s.i=(s.i+1)%s.nf;
+    s.fhd=s.img.clientWidth*FH/FW;        // 반응형 폭 대응
+    s.img.style.marginTop=(-(s.i*s.fhd))+'px';
+  });
+}
+function restart(){ if(timer)clearInterval(timer); timer=setInterval(tick,interval); }
+
+fetch('clips.json').then(r=>r.json()).then(d=>{
+  FW=d.fw; FH=d.fh; clips=d.clips.filter(c=>c.nf>0);
+  const cats=[...new Set(clips.map(c=>c.cat))].sort((a,b)=>a-b);
+  const cbox=document.getElementById('cats');
+  const mk=(label,val)=>{const b=document.createElement('button');b.textContent=label;b.onclick=()=>{curCat=val;[...cbox.children].forEach(x=>x.classList.remove('active'));b.classList.add('active');render()};return b};
+  const all=mk('전체','all'); all.classList.add('active'); cbox.appendChild(all);
+  cats.forEach(c=>cbox.appendChild(mk('cat '+c+' ('+clips.filter(x=>x.cat==c).length+')',c)));
+  document.getElementById('search').addEventListener('input',e=>{q=e.target.value.trim();render()});
+  render(); restart();
+});
+document.getElementById('speed').addEventListener('input',e=>{interval=+e.target.value;document.getElementById('spv').textContent=interval+'ms/frame';restart()});
+document.getElementById('play').addEventListener('click',e=>{playing=!playing;e.target.textContent=playing?'⏸ 일시정지':'▶ 재생'});
+
+function render(){
+  active.clear(); io.disconnect(); grid.innerHTML='';
+  let list=clips.filter(c=>(curCat==='all'||c.cat==curCat));
+  if(q) list=list.filter(c=>(c.cat+'_'+c.clip).includes(q));
+  stat.textContent=list.length+' clips';
+  const frag=document.createDocumentFragment();
+  list.forEach(c=>{
+    const d=document.createElement('div');d.className='card';d.dataset.nf=c.nf;
+    const ar=(FH/FW*100).toFixed(3);
+    d.innerHTML=`<div class="vp" style="aspect-ratio:${FW}/${FH}"><img data-src="${c.sprite}" alt=""></div>
+      <div class="meta"><span class="id">cat ${c.cat} · clip ${c.clip}</span>
+      <span class="nf">· ${c.n_frames} frames</span><br><span class="situ">${c.situation}</span></div>`;
+    frag.appendChild(d);
+  });
+  grid.appendChild(frag);
+  [...grid.children].forEach(c=>io.observe(c));
+}
+</script>
+</body>
+</html>
